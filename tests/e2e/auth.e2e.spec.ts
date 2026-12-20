@@ -1,4 +1,3 @@
-import type { INestApplication } from "@nestjs/common"
 import { AuthErrors } from "@src/modules/auth/constants/errors"
 import { EnvConfigService } from "@src/modules/config/env-config.service"
 import { PrismaService } from "@src/modules/prisma/prisma.service"
@@ -15,13 +14,10 @@ import {
  * Local stand-in for the Jest global `fail`, which jest-circus (the default
  * runner) no longer exposes. Throwing keeps the "should have rejected" intent.
  */
-const fail = (message: string): never => {
-  throw new Error(message)
-}
 
 describe("Auth", () => {
   const api = new TestApiCaller()
-  let app: INestApplication
+  let reset: () => Promise<void>
   let prisma: PrismaService
   let apiConfig: EnvConfigService
 
@@ -45,13 +41,20 @@ describe("Auth", () => {
     expect(token.split(".")).toHaveLength(3)
   }
 
+  let close: (() => Promise<void>) | undefined
+
+  afterAll(async () => {
+    await close?.()
+  })
+
   beforeAll(async () => {
     const ctx = await createE2eApp()
-    app = ctx.app
+    close = ctx.close
+    reset = ctx.reset
     prisma = ctx.prisma
     apiConfig = ctx.apiConfig
 
-    api.setApiConfig(apiConfig)
+    api.setApiConfig(apiConfig, ctx.baseUrl)
     api.setPrismaClient(prisma)
 
     admin = {
@@ -66,15 +69,10 @@ describe("Auth", () => {
 
   beforeEach(async () => {
     api.setAnonymousMode()
-    await api.resetDatabase()
+    await reset()
     await api.createAdminUser()
     await api.createMemberUser()
     await api.setAdminMode()
-  })
-
-  afterAll(async () => {
-    await prisma.$disconnect()
-    await app.close()
   })
 
   /**
@@ -126,7 +124,7 @@ describe("Auth", () => {
             TOKENS_SELECTION,
           ],
         })
-        fail("Test failed!")
+        throw new Error("Test failed!")
       } catch (err) {
         expect(extractGraphqlError(err)).toMatchObject(AuthErrors.IncorrectUsernameOrPassword)
       }
@@ -139,7 +137,7 @@ describe("Auth", () => {
         await api.mutation({
           logIn: [{ data: { username: "ghost", password: "whatever" } }, TOKENS_SELECTION],
         })
-        fail("Test failed!")
+        throw new Error("Test failed!")
       } catch (err) {
         expect(extractGraphqlError(err)).toMatchObject(AuthErrors.IncorrectUsernameOrPassword)
       }
@@ -188,7 +186,7 @@ describe("Auth", () => {
         await api.mutation({
           register: [{ data: { ...NEW_USER, username: member.username } }, TOKENS_SELECTION],
         })
-        fail("Test failed!")
+        throw new Error("Test failed!")
       } catch (err) {
         expect(extractGraphqlError(err)).toMatchObject(UserErrors.UsernameIsDuplicated)
       }
@@ -218,7 +216,7 @@ describe("Auth", () => {
 
       try {
         await api.mutation({ logout: SUCCESS_SELECTION })
-        fail("Test failed!")
+        throw new Error("Test failed!")
       } catch (err) {
         expect(extractGraphqlError(err)).toMatchObject(AuthErrors.UserIsNotAuthorized)
       }
@@ -250,7 +248,7 @@ describe("Auth", () => {
       api.setAnonymousMode()
       try {
         await api.mutation({ logIn: [{ data: member }, TOKENS_SELECTION] })
-        fail("Test failed!")
+        throw new Error("Test failed!")
       } catch (err) {
         expect(extractGraphqlError(err)).toMatchObject(AuthErrors.IncorrectUsernameOrPassword)
       }
@@ -270,7 +268,7 @@ describe("Auth", () => {
             SUCCESS_SELECTION,
           ],
         })
-        fail("Test failed!")
+        throw new Error("Test failed!")
       } catch (err) {
         expect(extractGraphqlError(err)).toMatchObject(UserErrors.UserNotFound)
       }
@@ -289,7 +287,7 @@ describe("Auth", () => {
             SUCCESS_SELECTION,
           ],
         })
-        fail("Test failed!")
+        throw new Error("Test failed!")
       } catch (err) {
         expect(extractGraphqlError(err)).toMatchObject(AuthErrors.UserIsNotAuthorized)
       }
@@ -308,7 +306,7 @@ describe("Auth", () => {
             SUCCESS_SELECTION,
           ],
         })
-        fail("Test failed!")
+        throw new Error("Test failed!")
       } catch (err) {
         expect(extractGraphqlError(err)).toMatchObject(AuthErrors.AccessDenied)
       }
@@ -342,7 +340,7 @@ describe("Auth", () => {
       api.setAnonymousMode()
       try {
         await api.mutation({ logIn: [{ data: member }, TOKENS_SELECTION] })
-        fail("Test failed!")
+        throw new Error("Test failed!")
       } catch (err) {
         expect(extractGraphqlError(err)).toMatchObject(AuthErrors.IncorrectUsernameOrPassword)
       }
@@ -363,7 +361,7 @@ describe("Auth", () => {
             SUCCESS_SELECTION,
           ],
         })
-        fail("Test failed!")
+        throw new Error("Test failed!")
       } catch (err) {
         expect(extractGraphqlError(err)).toMatchObject(AuthErrors.IncorrectCurrentPassword)
       }
@@ -379,7 +377,7 @@ describe("Auth", () => {
             SUCCESS_SELECTION,
           ],
         })
-        fail("Test failed!")
+        throw new Error("Test failed!")
       } catch (err) {
         expect(extractGraphqlError(err)).toMatchObject(AuthErrors.UserIsNotAuthorized)
       }
@@ -421,7 +419,7 @@ describe("Auth", () => {
         await api.mutation({
           refreshToken: [{ data: { refreshToken: tampered } }, TOKENS_SELECTION],
         })
-        fail("Test failed!")
+        throw new Error("Test failed!")
       } catch (err) {
         expect(extractGraphqlError(err)).toMatchObject(AuthErrors.InValidRefreshToken)
       }
@@ -441,7 +439,7 @@ describe("Auth", () => {
         await api.mutation({
           refreshToken: [{ data: { refreshToken: logIn.refreshToken } }, TOKENS_SELECTION],
         })
-        fail("Test failed!")
+        throw new Error("Test failed!")
       } catch (err) {
         expect(extractGraphqlError(err)).toMatchObject(AuthErrors.UserIsNotAuthorized)
       }
@@ -460,7 +458,7 @@ describe("Auth", () => {
         await api.mutation({
           refreshToken: [{ data: { refreshToken: logIn.refreshToken } }, TOKENS_SELECTION],
         })
-        fail("Test failed!")
+        throw new Error("Test failed!")
       } catch (err) {
         expect(extractGraphqlError(err)).toMatchObject(AuthErrors.UserIsNotAuthorized)
       }
@@ -496,7 +494,7 @@ describe("Auth", () => {
     const expectInputRejected = async (request: () => Promise<unknown>) => {
       try {
         await request()
-        fail("Test failed!")
+        throw new Error("Test failed!")
       } catch (err) {
         const body = extractGraphqlError(err)
         expect(body?.message).toBeTruthy()
@@ -512,7 +510,7 @@ describe("Auth", () => {
     const expectPipeValidationError = async (request: () => Promise<unknown>) => {
       try {
         await request()
-        fail("Test failed!")
+        throw new Error("Test failed!")
       } catch (err) {
         expect(extractGraphqlError(err)).toMatchObject({
           statusCode: 400,

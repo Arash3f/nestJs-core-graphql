@@ -43,7 +43,7 @@ const GRAPHQL_MAX_COMPLEXITY = 1000
       imports: [EnvConfigModule],
       inject: [EnvConfigService],
       useFactory: (env: EnvConfigService) => ({
-        autoSchemaFile: "schema.gql",
+        autoSchemaFile: env.nodeEnv === EnvType.Production ? true : "schema.gql",
         introspection: env.nodeEnv !== EnvType.Production,
         // Expose both req and res in the GraphQL context so guards (e.g.
         // GqlThrottlerGuard) can read/write Fastify request/reply objects.

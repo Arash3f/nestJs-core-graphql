@@ -1,4 +1,5 @@
-import type { INestApplication } from "@nestjs/common"
+import assert from "node:assert/strict"
+import { Role as GraphqlRole } from "../utils/graphql/zeus"
 import { AuthErrors } from "@src/modules/auth/constants/errors"
 import { EnvConfigService } from "@src/modules/config/env-config.service"
 import { PrismaService } from "@src/modules/prisma/prisma.service"
@@ -15,16 +16,13 @@ import {
  * Local stand-in for the Jest global `fail`, which jest-circus (the default
  * runner) no longer exposes. Throwing keeps the "should have rejected" intent.
  */
-const fail = (message: string): never => {
-  throw new Error(message)
-}
 
 /** `readUsers` returns a `{ count, data }` envelope; select both every time. */
 const READ_USERS_SELECTION = { count: true, data: USER_SELECTION } as const
 
 describe("User", () => {
   const api = new TestApiCaller()
-  let app: INestApplication
+  let reset: () => Promise<void>
   let prisma: PrismaService
   let apiConfig: EnvConfigService
 
@@ -42,16 +40,23 @@ describe("User", () => {
     name: "John Doe",
     username: "John.Doe",
     password: "Sup3rS3cret!",
-    role: "Member",
+    role: GraphqlRole.Member,
   } as const
+
+  let close: (() => Promise<void>) | undefined
+
+  afterAll(async () => {
+    await close?.()
+  })
 
   beforeAll(async () => {
     const ctx = await createE2eApp()
-    app = ctx.app
+    close = ctx.close
+    reset = ctx.reset
     prisma = ctx.prisma
     apiConfig = ctx.apiConfig
 
-    api.setApiConfig(apiConfig)
+    api.setApiConfig(apiConfig, ctx.baseUrl)
     api.setPrismaClient(prisma)
 
     adminUsername = apiConfig.defaultSuperUser.username.toLowerCase()
@@ -60,15 +65,10 @@ describe("User", () => {
 
   beforeEach(async () => {
     api.setAnonymousMode()
-    await api.resetDatabase()
+    await reset()
     await api.createAdminUser()
     await api.createMemberUser()
     await api.setAdminMode()
-  })
-
-  afterAll(async () => {
-    await prisma.$disconnect()
-    await app.close()
   })
 
   /**
@@ -102,7 +102,7 @@ describe("User", () => {
 
       try {
         await api.query({ me: USER_SELECTION })
-        fail("Test failed!")
+        throw new Error("Test failed!")
       } catch (err) {
         expect(extractGraphqlError(err)).toMatchObject(AuthErrors.UserIsNotAuthorized)
       }
@@ -135,7 +135,7 @@ describe("User", () => {
 
       try {
         await api.mutation({ updateMe: [{ data: { username: adminUsername } }, USER_SELECTION] })
-        fail("Test failed!")
+        throw new Error("Test failed!")
       } catch (err) {
         expect(extractGraphqlError(err)).toMatchObject(UserErrors.UsernameIsDuplicated)
       }
@@ -146,7 +146,7 @@ describe("User", () => {
 
       try {
         await api.mutation({ updateMe: [{ data: { name: "x" } }, USER_SELECTION] })
-        fail("Test failed!")
+        throw new Error("Test failed!")
       } catch (err) {
         expect(extractGraphqlError(err)).toMatchObject(AuthErrors.UserIsNotAuthorized)
       }
@@ -163,6 +163,8 @@ describe("User", () => {
       const { createUser } = await api.mutation({
         createUser: [{ data: mockUser }, USER_SELECTION],
       })
+      assert.ok(createUser)
+      assert.ok(typeof createUser.id === "string")
 
       expect(createUser.id).toBeDefined()
       expect(createUser.name).toBe(mockUser.name)
@@ -177,10 +179,12 @@ describe("User", () => {
     it("+ can create an Admin", async () => {
       const { createUser } = await api.mutation({
         createUser: [
-          { data: { ...mockUser, username: "second.admin", role: "Admin" } },
+          { data: { ...mockUser, username: "second.admin", role: GraphqlRole.Admin } },
           USER_SELECTION,
         ],
       })
+      assert.ok(createUser)
+      assert.ok(typeof createUser.id === "string")
 
       expect(createUser.role).toBe("Admin")
     })
@@ -190,7 +194,7 @@ describe("User", () => {
         await api.mutation({
           createUser: [{ data: { ...mockUser, username: memberUsername } }, USER_SELECTION],
         })
-        fail("Test failed!")
+        throw new Error("Test failed!")
       } catch (err) {
         expect(extractGraphqlError(err)).toMatchObject(UserErrors.UsernameIsDuplicated)
       }
@@ -201,7 +205,7 @@ describe("User", () => {
 
       try {
         await api.mutation({ createUser: [{ data: mockUser }, USER_SELECTION] })
-        fail("Test failed!")
+        throw new Error("Test failed!")
       } catch (err) {
         expect(extractGraphqlError(err)).toMatchObject(AuthErrors.UserIsNotAuthorized)
       }
@@ -212,7 +216,7 @@ describe("User", () => {
 
       try {
         await api.mutation({ createUser: [{ data: mockUser }, USER_SELECTION] })
-        fail("Test failed!")
+        throw new Error("Test failed!")
       } catch (err) {
         expect(extractGraphqlError(err)).toMatchObject(AuthErrors.AccessDenied)
       }
@@ -237,7 +241,7 @@ describe("User", () => {
 
       try {
         await api.query({ readUsers: [{}, READ_USERS_SELECTION] })
-        fail("Test failed!")
+        throw new Error("Test failed!")
       } catch (err) {
         expect(extractGraphqlError(err)).toMatchObject(AuthErrors.AccessDenied)
       }
@@ -247,18 +251,20 @@ describe("User", () => {
       const { readUsers } = await api.query({
         readUsers: [{ where: { username: adminUsername.toUpperCase() } }, READ_USERS_SELECTION],
       })
+      assert.ok(readUsers)
 
       expect(readUsers.count).toBe(1)
-      expect(readUsers.data[0].username).toBe(adminUsername)
+      expect(readUsers.data[0]?.username).toBe(adminUsername)
     })
 
     it("+ filters by role", async () => {
       const { readUsers } = await api.query({
-        readUsers: [{ where: { role: "Admin" } }, READ_USERS_SELECTION],
+        readUsers: [{ where: { role: GraphqlRole.Admin } }, READ_USERS_SELECTION],
       })
+      assert.ok(readUsers)
 
       expect(readUsers.count).toBe(1)
-      expect(readUsers.data[0].role).toBe("Admin")
+      expect(readUsers.data[0]?.role).toBe("Admin")
     })
 
     it("+ filters by the active flag", async () => {
@@ -312,6 +318,7 @@ describe("User", () => {
       const { readUsers } = await api.query({
         readUsers: [{ where: { id: FAKEID } }, READ_USERS_SELECTION],
       })
+      assert.ok(readUsers)
       expect(readUsers.count).toBe(0)
       expect(readUsers.data).toHaveLength(0)
     })
@@ -321,7 +328,7 @@ describe("User", () => {
 
       try {
         await api.query({ readUsers: [{}, READ_USERS_SELECTION] })
-        fail("Test failed!")
+        throw new Error("Test failed!")
       } catch (err) {
         expect(extractGraphqlError(err)).toMatchObject(AuthErrors.UserIsNotAuthorized)
       }
@@ -338,16 +345,24 @@ describe("User", () => {
       const { createUser: created } = await api.mutation({
         createUser: [{ data: mockUser }, USER_SELECTION],
       })
+      assert.ok(created)
+      assert.ok(typeof created.id === "string")
 
       const { updateUser: updated } = await api.mutation({
         updateUser: [
           {
-            data: { name: "Jane Roe", active: false, role: "Admin", username: "Jane.Roe" },
+            data: {
+              name: "Jane Roe",
+              active: false,
+              role: GraphqlRole.Admin,
+              username: "Jane.Roe",
+            },
             where: { id: created.id },
           },
           USER_SELECTION,
         ],
       })
+      assert.ok(updated)
 
       expect(updated.id).toBe(created.id)
       expect(updated.name).toBe("Jane Roe")
@@ -361,7 +376,7 @@ describe("User", () => {
         await api.mutation({
           updateUser: [{ data: { name: "x" }, where: { id: FAKEID } }, USER_SELECTION],
         })
-        fail("Test failed!")
+        throw new Error("Test failed!")
       } catch (err) {
         expect(extractGraphqlError(err)).toMatchObject(UserErrors.UserNotFound)
       }
@@ -379,7 +394,7 @@ describe("User", () => {
             USER_SELECTION,
           ],
         })
-        fail("Test failed!")
+        throw new Error("Test failed!")
       } catch (err) {
         expect(extractGraphqlError(err)).toMatchObject(UserErrors.UsernameIsDuplicated)
       }
@@ -389,13 +404,15 @@ describe("User", () => {
       const { createUser: created } = await api.mutation({
         createUser: [{ data: mockUser }, USER_SELECTION],
       })
+      assert.ok(created)
+      assert.ok(typeof created.id === "string")
       await api.setMemberMode()
 
       try {
         await api.mutation({
           updateUser: [{ data: { name: "x" }, where: { id: created.id } }, USER_SELECTION],
         })
-        fail("Test failed!")
+        throw new Error("Test failed!")
       } catch (err) {
         expect(extractGraphqlError(err)).toMatchObject(AuthErrors.AccessDenied)
       }
@@ -412,10 +429,13 @@ describe("User", () => {
       const { createUser: created } = await api.mutation({
         createUser: [{ data: mockUser }, USER_SELECTION],
       })
+      assert.ok(created)
+      assert.ok(typeof created.id === "string")
 
       const { deleteUser } = await api.mutation({
         deleteUser: [{ where: { id: created.id } }, SUCCESS_SELECTION],
       })
+      assert.ok(deleteUser)
       expect(deleteUser.success).toBe(true)
 
       const persisted = await prisma.users.findUniqueOrThrow({ where: { id: created.id } })
@@ -425,7 +445,7 @@ describe("User", () => {
     it("- UserNotFound for an unknown id", async () => {
       try {
         await api.mutation({ deleteUser: [{ where: { id: FAKEID } }, SUCCESS_SELECTION] })
-        fail("Test failed!")
+        throw new Error("Test failed!")
       } catch (err) {
         expect(extractGraphqlError(err)).toMatchObject(UserErrors.UserNotFound)
       }
@@ -435,11 +455,13 @@ describe("User", () => {
       const { createUser: created } = await api.mutation({
         createUser: [{ data: mockUser }, USER_SELECTION],
       })
+      assert.ok(created)
+      assert.ok(typeof created.id === "string")
       await api.setMemberMode()
 
       try {
         await api.mutation({ deleteUser: [{ where: { id: created.id } }, SUCCESS_SELECTION] })
-        fail("Test failed!")
+        throw new Error("Test failed!")
       } catch (err) {
         expect(extractGraphqlError(err)).toMatchObject(AuthErrors.AccessDenied)
       }
@@ -461,7 +483,7 @@ describe("User", () => {
     const expectInputRejected = async (request: () => Promise<unknown>) => {
       try {
         await request()
-        fail("Test failed!")
+        throw new Error("Test failed!")
       } catch (err) {
         const body = extractGraphqlError(err)
         expect(body?.message).toBeTruthy()
@@ -471,7 +493,7 @@ describe("User", () => {
     const expectPipeValidationError = async (request: () => Promise<unknown>) => {
       try {
         await request()
-        fail("Test failed!")
+        throw new Error("Test failed!")
       } catch (err) {
         expect(extractGraphqlError(err)).toMatchObject({
           statusCode: 400,

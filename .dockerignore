@@ -10,3 +10,5 @@ scripts
 .env
 .env.*
 !.env.sample
+docker/**/.*.env
+docker/**/.env.docker.*

@@ -1,14 +1,15 @@
+import { vi } from "vitest"
 import { ServiceUnavailableException } from "@nestjs/common"
 import { HealthController } from "@src/modules/health/health.controller"
 import type { PrismaService } from "@src/modules/prisma/prisma.service"
 
 describe("HealthController", () => {
-  const queryRaw = jest.fn()
+  const queryRaw = vi.fn()
   const prisma = { $queryRaw: queryRaw } as unknown as PrismaService
   const controller = new HealthController(prisma)
 
   beforeEach(() => {
-    jest.clearAllMocks()
+    vi.clearAllMocks()
   })
 
   it("returns ok when the database responds", async () => {

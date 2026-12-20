@@ -1,15 +1,26 @@
 {
   "extends": "./tsconfig.json",
   "compilerOptions": {
-    // Transpile each test/source file in isolation: the generated Zeus client
-    // (excluded from the app build) doesn't satisfy the project's strict type
-    // rules, and type-safety is enforced by `pnpm run typecheck` instead.
-    "isolatedModules": true,
     "noEmit": true,
     "rootDir": ".",
     "noUnusedLocals": false,
-    "noUnusedParameters": false
+    "noUnusedParameters": false,
+    "types": [
+      "node",
+      "vitest/globals"
+    ],
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "noImplicitReturns": false
   },
-  "include": ["src/**/*", "tests/**/*", "scripts/**/*"],
-  "exclude": ["node_modules", "dist"]
+  "include": [
+    "src/**/*",
+    "tests/**/*",
+    "scripts/**/*"
+  ],
+  "exclude": [
+    "node_modules",
+    "dist"
+  ]
 }

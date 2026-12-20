@@ -1,8 +1,8 @@
-import type { Request } from "express"
+import type { FastifyRequest } from "fastify"
 import { getJwtFromRequest } from "@src/common/utils/jwt-extract.util"
 
-const reqWithHeaders = (headers: Record<string, string | undefined>): Request =>
-  ({ headers }) as unknown as Request
+const reqWithHeaders = (headers: Record<string, string | undefined>): FastifyRequest =>
+  ({ headers }) as FastifyRequest
 
 describe("getJwtFromRequest", () => {
   it("returns an empty string when there is no Authorization header", () => {

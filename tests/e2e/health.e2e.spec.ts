@@ -1,24 +1,22 @@
-import type { INestApplication } from "@nestjs/common"
-import { EnvConfigService } from "@src/modules/config/env-config.service"
-
 import { createE2eApp } from "./helpers/e2e-app"
 
 describe("Health", () => {
-  let app: INestApplication
-  let apiConfig: EnvConfigService
+  let baseUrl: string
+
+  let close: (() => Promise<void>) | undefined
+
+  afterAll(async () => {
+    await close?.()
+  })
 
   beforeAll(async () => {
     const ctx = await createE2eApp()
-    app = ctx.app
-    apiConfig = ctx.apiConfig
-  })
-
-  afterAll(async () => {
-    await app.close()
+    close = ctx.close
+    baseUrl = ctx.baseUrl
   })
 
   it("+ returns ok status without authentication", async () => {
-    const response = await fetch(`http://${apiConfig.serverAddress}:${apiConfig.serverPort}/health`)
+    const response = await fetch(`${baseUrl}/health`)
     const data = (await response.json()) as {
       status: string
       database: string

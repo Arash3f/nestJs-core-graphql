@@ -1,3 +1,4 @@
+import { type Mock, vi } from "vitest"
 import { Role } from "@prisma/client"
 import { AppException } from "@src/app.exception"
 import { PaginationData } from "@src/common/dto/pagination.input"
@@ -20,30 +21,30 @@ describe("UserService", () => {
   let service: UserService
   let prisma: {
     users: {
-      findUnique: jest.Mock
-      findFirst: jest.Mock
-      findMany: jest.Mock
-      count: jest.Mock
-      create: jest.Mock
-      update: jest.Mock
+      findUnique: Mock
+      findFirst: Mock
+      findMany: Mock
+      count: Mock
+      create: Mock
+      update: Mock
     }
-    handlePrismaErrors: jest.Mock
+    handlePrismaErrors: Mock
   }
-  const authService = { generatedHashedPassword: jest.fn().mockResolvedValue("hashed") }
+  const authService = { generatedHashedPassword: vi.fn().mockResolvedValue("hashed") }
 
   beforeEach(() => {
-    jest.clearAllMocks()
+    vi.clearAllMocks()
 
     prisma = {
       users: {
-        findUnique: jest.fn(),
-        findFirst: jest.fn(),
-        findMany: jest.fn(),
-        count: jest.fn(),
-        create: jest.fn(),
-        update: jest.fn(),
+        findUnique: vi.fn(),
+        findFirst: vi.fn(),
+        findMany: vi.fn(),
+        count: vi.fn(),
+        create: vi.fn(),
+        update: vi.fn(),
       },
-      handlePrismaErrors: jest.fn(() => {
+      handlePrismaErrors: vi.fn(() => {
         throw new AppException(UserErrors.UsernameIsDuplicated)
       }),
     }

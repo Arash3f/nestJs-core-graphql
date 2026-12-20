@@ -62,7 +62,7 @@ export class PrismaService
       this.$on("query", (event: Prisma.QueryEvent) => {
         this.logger.verbose({
           query: event.query,
-          params: event.params,
+
           durationMs: event.duration,
         })
       })

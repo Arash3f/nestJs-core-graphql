@@ -5,8 +5,14 @@ on:
     branches: [main, develop]
     paths:
       - "docker/develop/**"
+      - "docker/production/**"
       - "src/**"
       - "prisma/**"
+      - "prisma.config.ts"
+      - "nest-cli.json"
+      - "tsconfig*.json"
+      - ".swcrc"
+      - ".dockerignore"
       - "package.json"
       - "pnpm-lock.yaml"
       - "pnpm-workspace.yaml"
@@ -15,8 +21,14 @@ on:
     branches: [main, develop]
     paths:
       - "docker/develop/**"
+      - "docker/production/**"
       - "src/**"
       - "prisma/**"
+      - "prisma.config.ts"
+      - "nest-cli.json"
+      - "tsconfig*.json"
+      - ".swcrc"
+      - ".dockerignore"
       - "package.json"
       - "pnpm-lock.yaml"
       - "pnpm-workspace.yaml"
@@ -26,6 +38,9 @@ on:
 concurrency:
   group: docker-${{ github.ref }}
   cancel-in-progress: true
+
+permissions:
+  contents: read
 
 jobs:
   docker:
@@ -94,3 +109,24 @@ jobs:
       - name: Tear down containers
         if: always()
         run: docker compose -f docker/develop/docker-compose-develop.yml down -v
+
+  docker-production:
+    name: Build and smoke-test production
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure production smoke test
+        run: |
+          cp docker/production/.docker.prod.sample.env docker/production/.docker.prod.env
+          cp docker/production/.env.docker.prod.sample docker/production/.env.docker.prod
+          sed -i "s/^JWT_SECRET=.*/JWT_SECRET=$(openssl rand -hex 32)/" docker/production/.env.docker.prod
+      - name: Build and start
+        run: docker compose -f docker/production/docker-compose-production.yml up -d --build
+      - name: Check PostgreSQL-backed health
+        run: curl --fail --retry 30 --retry-delay 3 --retry-all-errors http://127.0.0.1:3015/health
+      - name: Show logs
+        if: failure()
+        run: docker compose -f docker/production/docker-compose-production.yml logs
+      - name: Clean up
+        if: always()
+        run: docker compose -f docker/production/docker-compose-production.yml down -v

@@ -1,3 +1,4 @@
+import { vi } from "vitest"
 import type { ArgumentsHost } from "@nestjs/common"
 import { BadRequestException, HttpStatus, Logger, NotFoundException } from "@nestjs/common"
 import { AppException } from "@src/app.exception"
@@ -36,8 +37,8 @@ const caughtBody = (filter: CoreExceptionFilter, exception: unknown) => {
 
 describe("CoreExceptionFilter", () => {
   // Silence the development-mode error logging so test output stays clean.
-  beforeAll(() => jest.spyOn(Logger.prototype, "error").mockImplementation(() => undefined))
-  afterAll(() => jest.restoreAllMocks())
+  beforeAll(() => vi.spyOn(Logger.prototype, "error").mockImplementation(() => undefined))
+  afterAll(() => vi.restoreAllMocks())
 
   const filterFor = (nodeEnv: EnvType) => new CoreExceptionFilter({ nodeEnv } as never)
 

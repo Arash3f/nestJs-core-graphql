@@ -28,14 +28,14 @@ configuration, a typed Zeus client, Docker development, and unit/end-to-end test
 - Code-first GraphQL schema auto-generated to `schema.gql`, with Apollo Sandbox outside production.
 - A committed generated Zeus client, ready for tests after cloning.
 - Auth operation throttling, database-backed health checks, boot-time development seeding, and Docker Compose.
-- Jest unit and GraphQL/HTTP end-to-end coverage.
+- Vitest unit and GraphQL/HTTP end-to-end coverage.
 
 ## Technology
 
 | Area | Choice |
 | --- | --- |
-| Runtime | Node.js 22 |
-| Framework | NestJS 11 / Fastify |
+| Runtime | Node.js 22.13+ or 24 |
+| Framework | NestJS 12 / Fastify |
 | GraphQL | Apollo Server 5, `@nestjs/graphql` (code-first) |
 | Language | TypeScript 6, strict mode |
 | Database | PostgreSQL 15+ |
@@ -43,8 +43,8 @@ configuration, a typed Zeus client, Docker development, and unit/end-to-end test
 | Authentication | NestJS JWT and Argon2id |
 | Validation | class-validator and class-transformer |
 | Typed client | [graphql-zeus](https://github.com/graphql-editor/graphql-zeus) from `schema.gql` |
-| Testing | Jest, ts-jest, Zeus |
-| Tooling | pnpm, ESLint, Prettier, Husky, lint-staged |
+| Testing | Vitest / V8, Zeus |
+| Tooling | pnpm, Oxlint, Prettier, Husky, lint-staged |
 
 ## Architecture
 
@@ -197,7 +197,7 @@ skipped automatically in the `test` environment.
 
 ### Prerequisites
 
-- Node.js 22
+- Node.js 22.13+ or 24
 - pnpm 10
 - PostgreSQL 15 or newer, unless using Docker
 - Docker Engine with Compose, for the container workflow
@@ -276,8 +276,8 @@ list. Keep `SEED_ON_BOOT=false` in production unless startup seeding is delibera
 
 | Command | Purpose |
 | --- | --- |
-| `pnpm run start:dev` | Development server with webpack HMR and `.env.dev` |
-| `pnpm run start:dev:swc` | Development watch mode with SWC |
+| `pnpm run start:dev` | Development server with SWC watch and `.env.dev` |
+| `pnpm run start:dev:hmr` | Development server with webpack HMR |
 | `pnpm run start:build` | Build with `.env.prod` |
 | `pnpm run start:prod` | Run `dist/main.js` with `.env.prod` |
 | `pnpm run prisma:generate:dev` | Generate the development Prisma client |
@@ -286,70 +286,39 @@ list. Keep `SEED_ON_BOOT=false` in production unless startup seeding is delibera
 | `pnpm run prisma:push:dev` | Push the schema without creating a migration |
 | `pnpm run test` | Run all unit and end-to-end tests serially |
 | `pnpm run test:cov` | Run all tests and create an HTML coverage report |
-| `pnpm run lint` | Apply ESLint fixes |
-| `pnpm run typecheck` | TypeScript `tsc --noEmit` |
+| `pnpm run lint` | Apply Oxlint fixes |
+| `pnpm run lint:check` | Check lint without edits |
+| `pnpm run format:check` | Check formatting without edits |
+| `pnpm run build` | Compile the production application |
+| `pnpm run typecheck` | Type-check source, scripts, and tests |
 | `pnpm run format` | Apply Prettier formatting |
 | `pnpm run api` | Regenerate the Zeus client from `schema.gql` |
 
 ## Testing
 
-The repository currently contains 13 suites and 153 test cases across unit and end-to-end coverage.
-The end-to-end suites start the real Nest application, use PostgreSQL, reset the configured
-test database between cases, and call GraphQL through the generated Zeus client. Health is
-exercised over plain HTTP.
+Run `pnpm run test:unit` for unit tests. For E2E on PostgreSQL, copy the test sample and set `TEST_DATABASE_CONNECTION_URL` to an existing dedicated database ending in `_test`. Set `DATABASE_CONNECTION_URL` to the same test URL for Prisma generation. The test role needs `CREATEDB` on the test instance.
 
-Prepare a dedicated disposable test database. Never point `.env.test` at development or
-production data.
-
-```bash
+```sh
 cp .env.test.sample .env.test
 pnpm run prisma:generate:test
-pnpm exec env-cmd -f ./.env.test pnpm exec prisma migrate deploy
-```
-
-The generated Zeus client under `tests/utils/graphql/` is committed, so a fresh clone can
-compile and run tests without regenerating it first. Regenerate and commit it whenever
-`schema.gql` changes:
-
-```bash
-pnpm run start:dev   # updates schema.gql from the code-first resolvers
-pnpm run api         # regenerates the committed Zeus client
-```
-
-Run the suite after the test database is prepared and the configured test port is free:
-
-```bash
-pnpm run test
+pnpm run test:e2e
 pnpm run test:cov
 ```
 
-Coverage produces an HTML report, `coverage/lcov.info` for Codecov, and a terminal summary.
+Each suite binds to an available loopback port and runs migrations on its own temporary database. Coverage is available as HTML and lcov under `coverage/`.
 
-Jest runs suites serially because each end-to-end suite binds the configured server port. A
-busy port or unavailable database causes application setup to fail. The CI workflow
-provisions PostgreSQL, generates the Prisma client, regenerates Zeus and verifies it matches
-the committed files, then runs lint, typecheck, and tests.
+Start the app in development to regenerate `schema.gql`, then run `pnpm run api` to regenerate the Zeus client. Commit the schema and generated client together. CI checks lint, formatting, build, type-checking, coverage, and generated client drift.
 
-## Production readiness notes
+## Production Docker
 
-This project is a strong starter, not a complete production platform. Before deploying it
-publicly:
+Copy the samples under `docker/production` to `.docker.prod.env` and `.env.docker.prod`. Set matching database credentials and connection URL, the JWT secret, and the allowed frontend origins.
 
-- Add a production container/build target, deployment manifests, graceful shutdown, and a
-  real secrets manager.
-- Disable boot seeding and replace every sample credential and secret.
-- Restrict CORS and configure proxy trust for the exact deployment topology.
-- Add issuer/audience JWT claims, key rotation, and a session table if concurrent sessions
-  are required.
-- Add refresh-token reuse detection and an access-token revocation strategy where the risk
-  model requires immediate logout.
-- Tune GraphQL depth/complexity limits for your schema and traffic profile.
-- Split unit and end-to-end commands, use dynamic test ports, and make failed setup/teardown
-  safe.
-- Add request IDs, structured logs, metrics/tracing, dependency scanning, and automated
-  backups.
-- Add account recovery, email verification, MFA, audit logs, and explicit account lockout
-  according to product requirements.
+```sh
+docker compose -f docker/production/docker-compose-production.yml up -d --build
+curl --fail http://127.0.0.1:3015/health
+```
+
+The non-root container applies tracked Prisma migrations before it starts the API. Back up the database before applying migrations to an existing deployment. Production serves the GraphQL schema from memory with introspection disabled.
 
 ## Contributing
 

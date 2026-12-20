@@ -147,10 +147,10 @@ export class TestApiCaller {
    *
    * @param apiConfigService - The application's typed env-config service.
    */
-  setApiConfig(apiConfigService: EnvConfigService) {
+  setApiConfig(apiConfigService: EnvConfigService, baseUrl: string) {
     this.apiConfigService = apiConfigService
     // The app binds 0.0.0.0 (all interfaces); connect over the loopback.
-    this.url = `http://127.0.0.1:${apiConfigService.serverPort}/graphql`
+    this.url = `${baseUrl}/graphql`
   }
 
   /**
